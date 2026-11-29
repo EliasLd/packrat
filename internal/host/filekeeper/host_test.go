@@ -365,6 +365,24 @@ func TestResolveLayoutChanged(t *testing.T) {
 	}
 }
 
+func TestResolveUnclassifiedStatusNamesThePage(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = w.Write([]byte(`<html><head><title>edge maintenance</title></head><body>back soon</body></html>`))
+	})
+	srv := httptest.NewServer(mux)
+	h, _ := resolver(t, srv)
+
+	_, err := h.Resolve(context.Background(), pageURL(t, srv, pagePath))
+	for _, want := range []string{"download page status 500", `title: "edge maintenance"`} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("Resolve() error = %v, want %q in the text", err, want)
+		}
+	}
+}
+
 func TestResolveCaptcha(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
