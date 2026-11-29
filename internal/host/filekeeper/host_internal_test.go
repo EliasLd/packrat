@@ -180,3 +180,44 @@ func TestFileCode(t *testing.T) {
 		}
 	}
 }
+
+func TestTitled(t *testing.T) {
+	t.Run("a titleless body keeps the error as it is", func(t *testing.T) {
+		base := errors.New("base")
+		if got := titled(base, []byte("<p>no title</p>")); got.Error() != "base" {
+			t.Fatalf("titled() = %q, want the untouched error", got)
+		}
+	})
+	t.Run("an empty title keeps the error as it is", func(t *testing.T) {
+		base := errors.New("base")
+		if got := titled(base, []byte("<title></title>")); got.Error() != "base" {
+			t.Fatalf("titled() = %q, want the untouched error", got)
+		}
+	})
+	t.Run("the page's own title is collapsed and quoted", func(t *testing.T) {
+		body := []byte("<title>  Error\n\t Page\t </title>")
+		want := `base (title: "Error Page")`
+		if got := titled(errors.New("base"), body).Error(); got != want {
+			t.Fatalf("titled() = %q, want %q", got, want)
+		}
+	})
+	t.Run("a long title is bounded and closed on the ellipsis", func(t *testing.T) {
+		body := []byte("<title>" + strings.Repeat("x", 200) + "</title>")
+		got := titled(errors.New("base"), body).Error()
+		if !strings.HasSuffix(got, `...")`) {
+			t.Fatalf("titled() = %q, want the bounded quoted title", got)
+		}
+	})
+}
+
+func TestUnreadablePageErrorNamesTheTitle(t *testing.T) {
+	body := `<html><head><title>FileKeeper - Download your files</title></head>` +
+		`<body><p>The countdown flow moved elsewhere.</p></body></html>`
+	_, _, err := parsePage([]byte(body), parseTestURL(t, "https://filekeeper.net/abc123"))
+	if !errors.Is(err, ErrLayoutChanged) {
+		t.Fatalf("parsePage() error = %v, want ErrLayoutChanged", err)
+	}
+	if !strings.Contains(err.Error(), `title: "FileKeeper - Download your files"`) {
+		t.Fatalf("parsePage() error = %v, want the page's own title", err)
+	}
+}

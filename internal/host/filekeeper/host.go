@@ -279,7 +279,7 @@ func (h *Host) fetchPage(ctx context.Context, pageURL *url.URL) (*url.URL, []byt
 		if limited := host.ClassifyLimit(resp.StatusCode, resp.Header.Get("Retry-After"), body); limited != nil {
 			return nil, nil, fmt.Errorf("fetch page: %w", limited)
 		}
-		return nil, nil, fmt.Errorf("download page status %d", resp.StatusCode)
+		return nil, nil, titled(fmt.Errorf("download page status %d", resp.StatusCode), body)
 	}
 	return landed, body, nil
 }
@@ -313,7 +313,8 @@ func parsePage(body []byte, pageURL *url.URL) (downloadForm, string, error) {
 		if limited := host.ClassifyLimit(http.StatusOK, "", body); limited != nil {
 			return downloadForm{}, "", limited
 		}
-		return downloadForm{}, "", fmt.Errorf("%w (page %s)", ErrLayoutChanged, pageURL.Redacted())
+		return downloadForm{}, "", titled(
+			fmt.Errorf("%w (page %s)", ErrLayoutChanged, pageURL.Redacted()), body)
 	}
 
 	m := dataCountdownRe.FindSubmatch(tag)
@@ -418,6 +419,28 @@ func methodValue(re *regexp.Regexp, tag []byte) string {
 		return m
 	}
 	return defaultMethod
+}
+
+// titled returns err appended with the page's own title, collapsed to one
+// line and bounded the way host excerpted() bounds a body — for the error
+// paths where the resolver could not read the page at all: challenge
+// fronts, error pages and redesigns announce themselves in the <title>,
+// and CI egress cannot be re-fetched from elsewhere, so the run log's own
+// error is the only evidence of what the server actually served.
+func titled(err error, body []byte) error {
+	m := titleRe.FindSubmatch(body)
+	if m == nil {
+		return err
+	}
+	title := strings.Join(strings.Fields(string(m[1])), " ")
+	if title == "" {
+		return err
+	}
+	const max = 160
+	if len(title) > max {
+		title = title[:max] + "..."
+	}
+	return fmt.Errorf("%w (title: %q)", err, title)
 }
 
 // pageName extracts the file name this host announces in the page title,
