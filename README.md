@@ -26,6 +26,7 @@ archive.
 - Polite link resolution: paced and jittered requests, live cooldown display, and sustained rate limiting ends the run early with a clear rerun-later message.
 - Resolves without a real browser: pages are fetched with a TLS fingerprint that impersonates one.
 - `--dry-run` to preview the download plan before touching the network.
+- `--url` to skip the links file: a repack's game page, an official mirror paste or a single provider link is the whole input.
 - Native binaries for Linux, macOS and Windows.
 
 ## Quick start
@@ -107,6 +108,8 @@ Options must come before the links file.
 | `-retries int` | Attempts per part. Default: `5`. |
 | `--plain` | Never style the output — for pipes, CI and logs. |
 | `--dry-run` | Print the planned download layout, resolve and download nothing. |
+| `--url URL` | Fetch links from a fitgirl game page, an official mirror paste or one provider link instead of a links file. |
+| `--host NAME` | With `--url`: restrict the mirrors to one provider (`filekeeper`, `fuckingfast`). |
 | `--version` | Print the build version and exit. |
 
 ### The links file
@@ -130,6 +133,29 @@ downloads/
 
 Without a fragment, the part lands in `unknown/` and keeps the file name
 the host page provides.
+
+### From a game page or paste (`--url`)
+
+Paste one URL instead of maintaining a links file — the URL is its own
+argument, `--url` is just the explicit form:
+
+```bash
+packrat https://fitgirl-repacks.site/007-first-light/
+```
+
+The game page's mirror pastes are fetched and decrypted locally, and packrat
+picks the provider with the most complete part set (ties prefer filekeeper).
+A paste URL works on its own, and a single provider link downloads just
+that part:
+
+```bash
+packrat --url https://paste.fitgirl-repacks.site/?Id#ItsKeyFromTheLink
+packrat --url https://fuckingfast.co/AbC123#MyGame.repack.part01.rar
+```
+
+`--host` pins the provider, previews work the same (`--dry-run`), and links
+for hosters packrat does not support are skipped with a note instead of
+failing one by one.
 
 ### Pause, stop, resume
 
