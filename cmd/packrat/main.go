@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"strings"
 
 	"github.com/EliasLd/packrat/internal/download"
 	"github.com/EliasLd/packrat/internal/engine"
@@ -41,19 +42,33 @@ func main() {
 		return
 	}
 
-	switch {
-	case *urlInput != "":
+	// A positional http(s) argument takes the same track as --url: typing
+	// the game page URL directly is the whole point of the feature.
+	// --url still wins when both are given.
+	urlTarget := ""
+	if *urlInput != "" {
 		if flag.NArg() > 0 {
 			_, _ = fmt.Fprintln(os.Stderr, "--url replaces the links file: pass one or the other")
 			usage()
 			os.Exit(2)
 		}
+		urlTarget = *urlInput
+	} else if looksLikeURL(flag.Arg(0)) {
+		if flag.NArg() > 1 {
+			usage()
+			os.Exit(2)
+		}
+		urlTarget = strings.TrimSpace(flag.Arg(0))
+	}
+
+	switch {
+	case urlTarget != "":
 		outer, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 		defer stop()
 		ctx, cancel := context.WithCancel(outer)
 		defer cancel()
 
-		err := urlRun(ctx, cancel, *urlInput, *hostFlag, *dryRun, engine.Options{
+		err := urlRun(ctx, cancel, urlTarget, *hostFlag, *dryRun, engine.Options{
 			OutDir:              *outDir,
 			ResolveConcurrency:  *resolveConc,
 			DownloadConcurrency: *conc,
@@ -249,7 +264,7 @@ func usage() {
 	out := os.Stderr
 
 	_, _ = fmt.Fprintf(out, "%s — fetch multi-part downloads from file hosts\n\n", accent("packrat"))
-	_, _ = fmt.Fprint(out, "usage: packrat [options] links.txt\n")
+	_, _ = fmt.Fprint(out, "usage: packrat [options] links.txt  (or an http(s) URL in its place)\n")
 	_, _ = fmt.Fprint(out, dim("options must come before the links file\n\n"))
 
 	_, _ = fmt.Fprintln(out, "options:")
@@ -276,6 +291,7 @@ func usage() {
 	example("packrat --dry-run links.txt", "preview the layout first")
 	example("packrat --plain links.txt | tee log", "scriptable output")
 	example("packrat --dry-run --url <game page>", "preview a repack page's mirrors")
+	example("packrat <game page URL>", "an http(s) argument takes the --url track")
 
 	_, _ = fmt.Fprint(out, dim("\nexit codes: 0 ok · 1 some part(s) failed · 2 bad usage · 130 interrupted\n"))
 }

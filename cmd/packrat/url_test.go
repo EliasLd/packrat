@@ -21,6 +21,25 @@ func lookupReg(t *testing.T) (r *host.Registry) {
 	return host.NewRegistry(filekeeper.New(), ff)
 }
 
+func TestLooksLikeURL(t *testing.T) {
+	tests := []struct {
+		arg  string
+		want bool
+	}{
+		{"https://fitgirl-repacks.site/legend-of-zelda-ocarina-of-time/", true},
+		{"http://fitgirl-repacks.site/x", true},
+		{"links.txt", false},
+		{"", false},
+		{"./downloads/", false},
+		{"ftp://x", false},
+	}
+	for _, tt := range tests {
+		if got := looksLikeURL(tt.arg); got != tt.want {
+			t.Fatalf("looksLikeURL(%q) = %v, want %v", tt.arg, got, tt.want)
+		}
+	}
+}
+
 // testCtx gives the loaders a background context.
 func testCtx() context.Context {
 	return context.Background()

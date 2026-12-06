@@ -262,6 +262,12 @@ func sortedDomains(unsupported map[string]int) string {
 	return strings.Join(parts, ", ")
 }
 
+// looksLikeURL reports whether an argument is an http(s) URL: such an
+// argument takes the --url track instead of being read as a file path.
+func looksLikeURL(arg string) bool {
+	return strings.HasPrefix(arg, "http://") || strings.HasPrefix(arg, "https://")
+}
+
 // urlRun loads one --url source and dispatches it like links from a file.
 func urlRun(ctx context.Context, cancel context.CancelFunc, raw, hostFlag string, dryRun bool, opt engine.Options, plain bool) error {
 	registry, err := buildLookupRegistry()
