@@ -92,11 +92,13 @@ type pasteRequest struct {
 
 // pasteResponse is the PrivateBin API answer for a paste and its comments.
 type pasteResponse struct {
-	Status  int    `json:"status"`
-	Message string `json:"message"`
-	ID      string `json:"id"`
-	Adata   []any  `json:"adata"` // adata[0] = cipher spec [iv, salt, iterations, key bits, tag bits, cipher, mode, compression]
-	CT      string `json:"ct"`
+	Status         int    `json:"status"`
+	Message        string `json:"message"`
+	ID             string `json:"id"`
+	Adata          []any  `json:"adata"` // adata[0] = cipher spec [iv, salt, iterations, key bits, tag bits, cipher, mode, compression]
+	CT             string `json:"ct"`
+	Attachment     string `json:"attachment,omitempty"`
+	AttachmentName string `json:"attachment_name,omitempty"`
 }
 
 // decodePasteResponse decrypts a PrivateBin v2 API answer: the key is the

@@ -30,12 +30,19 @@ func sealPaste(t *testing.T, fragment, content, format string) []byte {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return sealBody(t, fragment, envelope, format)
+}
+
+// sealBody seals one plaintext the way privatebin.js would: fixed salt and
+// IV, spec-first key, raw DEFLATE, AES-GCM with the serialized adata.
+func sealBody(t *testing.T, fragment string, plaintext []byte, format string) []byte {
+	t.Helper()
 	compressed := new(bytes.Buffer)
 	w, err := flate.NewWriter(compressed, flate.BestCompression)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.Write(envelope); err != nil {
+	if _, err := w.Write(plaintext); err != nil {
 		t.Fatal(err)
 	}
 	if err := w.Close(); err != nil {
