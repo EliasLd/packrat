@@ -136,16 +136,17 @@ the host page provides.
 
 ### From a game page or paste (`--url`)
 
-Paste one URL instead of maintaining a links file:
+Paste one URL instead of maintaining a links file — the URL is its own
+argument, `--url` is just the explicit form:
 
 ```bash
-packrat --url https://fitgirl-repacks.site/007-first-light/
+packrat https://fitgirl-repacks.site/007-first-light/
 ```
 
 The game page's mirror pastes are fetched and decrypted locally, and packrat
 picks the provider with the most complete part set (ties prefer filekeeper).
-A paste URL also works on its own, and a single provider link downloads
-just that part:
+A paste URL works on its own, and a single provider link downloads just
+that part:
 
 ```bash
 packrat --url https://paste.fitgirl-repacks.site/?Id#ItsKeyFromTheLink
