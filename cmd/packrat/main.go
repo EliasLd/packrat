@@ -28,9 +28,11 @@ func main() {
 	conc := flag.Int("c", 8, "download concurrency")
 	resolveConc := flag.Int("rc", 3, "resolve concurrency")
 	retries := flag.Int("retries", 5, "attempts per link/part")
+	urlInput := flag.String("url", "", "fetch links from a fitgirl game page, mirror paste or provider link")
+	hostFlag := flag.String("host", "", "restrict --url mirrors to one provider (filekeeper, fuckingfast)")
 	plain := flag.Bool("plain", false, "force the plain text renderer even on a terminal")
 	showVersion := flag.Bool("version", false, "print version and exit")
-	dryRun := flag.Bool("dry-run", false, "parse the links file and print the planned download layout")
+	dryRun := flag.Bool("dry-run", false, "print the planned download layout, resolve and download nothing")
 	flag.Usage = usage
 	flag.Parse()
 
@@ -40,12 +42,45 @@ func main() {
 	}
 
 	switch {
+	case *urlInput != "":
+		if flag.NArg() > 0 {
+			_, _ = fmt.Fprintln(os.Stderr, "--url replaces the links file: pass one or the other")
+			usage()
+			os.Exit(2)
+		}
+		outer, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+		defer stop()
+		ctx, cancel := context.WithCancel(outer)
+		defer cancel()
+
+		err := urlRun(ctx, cancel, *urlInput, *hostFlag, *dryRun, engine.Options{
+			OutDir:              *outDir,
+			ResolveConcurrency:  *resolveConc,
+			DownloadConcurrency: *conc,
+			Retries:             *retries,
+			UserAgent:           fuckingfast.UserAgent,
+		}, *plain)
+		if err != nil && ctx.Err() == nil {
+			// URL-mode failures are setup failures (bad key, unsupported
+			// provider): the run never started, so the error prints here
+			fmt.Fprintln(os.Stderr, errorLine(err))
+		}
+		if code := exitCode(ctx, err); code != 0 {
+			if code == 130 {
+				fmt.Fprintln(os.Stderr, warnText("interrupted — rerun the same command to resume"))
+			}
+			os.Exit(code)
+		}
 	case *dryRun:
 		if flag.NArg() != 1 {
 			usage()
 			os.Exit(2)
 		}
-		if err := preview(flag.Arg(0)); err != nil {
+		src, err := loadLinksFile(flag.Arg(0))
+		if err != nil {
+			fatal(err)
+		}
+		if err := preview(src); err != nil {
 			fatal(err)
 		}
 	case flag.NArg() == 1:
@@ -57,7 +92,11 @@ func main() {
 		ctx, cancel := context.WithCancel(outer)
 		defer cancel()
 
-		err := run(ctx, cancel, flag.Arg(0), engine.Options{
+		src, err := loadLinksFile(flag.Arg(0))
+		if err != nil {
+			fatal(err)
+		}
+		err = runLinks(ctx, cancel, src, engine.Options{
 			OutDir:              *outDir,
 			ResolveConcurrency:  *resolveConc,
 			DownloadConcurrency: *conc,
@@ -115,20 +154,17 @@ func fatal(err error) {
 	os.Exit(1)
 }
 
-func run(ctx context.Context, cancel context.CancelFunc, linkFile string, opt engine.Options, plain bool) error {
-	data, err := os.ReadFile(linkFile)
-	if err != nil {
-		return err
-	}
-
-	links, issues := link.Parse(data)
-	for _, issue := range issues {
+func runLinks(ctx context.Context, cancel context.CancelFunc, src linkSource, opt engine.Options, plain bool) error {
+	for _, issue := range src.issues {
 		fmt.Fprintf(os.Stderr, "links:%d: %s\n", issue.Line, issue.Reason)
 	}
-	if len(links) == 0 {
-		return fmt.Errorf("no usable links in %s", linkFile)
+	for _, note := range src.notes {
+		fmt.Fprintln(os.Stderr, note)
 	}
-	groups := link.Groups(links)
+	if len(src.links) == 0 {
+		return fmt.Errorf("no usable links in %s", src.name)
+	}
+	groups := link.Groups(src.links)
 
 	// the renderer owns the observer; the resolver relays the same stream
 	// so its rate-limit cooling shows up next to the parts' events
@@ -170,21 +206,29 @@ func run(ctx context.Context, cancel context.CancelFunc, linkFile string, opt en
 	return err
 }
 
-// preview parses the links file and prints the download layout that would be
-// performed, without resolving or downloading anything.
-func preview(linkFile string) error {
+// loadLinksFile reads the ordinary links file into a source.
+func loadLinksFile(linkFile string) (linkSource, error) {
 	data, err := os.ReadFile(linkFile)
 	if err != nil {
-		return err
+		return linkSource{}, err
 	}
 	links, issues := link.Parse(data)
-	for _, issue := range issues {
+	return linkSource{name: linkFile, links: links, issues: issues}, nil
+}
+
+// preview prints the download layout a source plans, without resolving or
+// downloading anything.
+func preview(src linkSource) error {
+	for _, issue := range src.issues {
 		fmt.Fprintf(os.Stderr, "links:%d: %s\n", issue.Line, issue.Reason)
 	}
-	if len(links) == 0 {
-		return fmt.Errorf("no usable links in %s", linkFile)
+	for _, note := range src.notes {
+		fmt.Fprintln(os.Stderr, note)
 	}
-	groups := link.Groups(links)
+	if len(src.links) == 0 {
+		return fmt.Errorf("no usable links in %s", src.name)
+	}
+	groups := link.Groups(src.links)
 	fmt.Println("planned download layout:")
 	for _, g := range groups {
 		fmt.Printf("  %s/\n", g.Name)
@@ -193,7 +237,7 @@ func preview(linkFile string) error {
 		}
 	}
 	fmt.Printf("\n%d link(s) across %d archive group(s) — dry run, nothing resolved or downloaded\n",
-		len(links), len(groups))
+		len(src.links), len(groups))
 	return nil
 }
 
@@ -217,6 +261,8 @@ func usage() {
 	row("-rc int", "parallel page resolutions (default 3)")
 	row("-retries int", "attempts per part (default 5)")
 	row("--plain", "never style output (pipes, CI, logs)")
+	row("--url URL", "fetch links from a fitgirl game page, paste or provider link")
+	row("--host NAME", "restrict --url mirrors to one provider (filekeeper, fuckingfast)")
 	row("--dry-run", "print the planned layout, resolve and download nothing")
 	row("--version", "print the version and exit")
 
@@ -229,6 +275,7 @@ func usage() {
 	example("packrat -c 2 -retries 8 links.txt", "gentler run for shaky connections")
 	example("packrat --dry-run links.txt", "preview the layout first")
 	example("packrat --plain links.txt | tee log", "scriptable output")
+	example("packrat --dry-run --url <game page>", "preview a repack page's mirrors")
 
 	_, _ = fmt.Fprint(out, dim("\nexit codes: 0 ok · 1 some part(s) failed · 2 bad usage · 130 interrupted\n"))
 }
